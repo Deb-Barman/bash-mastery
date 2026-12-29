@@ -1,0 +1,52 @@
+[
+  {
+    "name": "list_files",
+    "description": "List the files and folders inside a folder of the workspace. Folders end with '/'. Defaults to the workspace root.",
+    "input_schema": {
+      "type": "object",
+      "properties": {"path": {"type": "string", "description": "Folder, relative to the workspace root (default '.')"}}
+    }
+  },
+  {
+    "name": "read_file",
+    "description": "Read a text file from the workspace (at most the first 20,000 bytes).",
+    "input_schema": {
+      "type": "object",
+      "properties": {"path": {"type": "string", "description": "File, relative to the workspace root"}},
+      "required": ["path"]
+    }
+  },
+  {
+    "name": "search",
+    "description": "Search the workspace for a fixed text string (not a regular expression). Returns file:line:text for up to 50 matches.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pattern": {"type": "string", "description": "The exact text to look for"},
+        "path": {"type": "string", "description": "Folder to search, relative to the workspace root (default '.')"}
+      },
+      "required": ["pattern"]
+    }
+  },
+  {
+    "name": "write_file",
+    "description": "Create or overwrite a text file in the workspace. The user must approve every write.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "File, relative to the workspace root"},
+        "content": {"type": "string", "description": "The complete new content of the file"}
+      },
+      "required": ["path", "content"]
+    }
+  },
+  {
+    "name": "run_command",
+    "description": "Run ONE allow-listed command inside the workspace: date, pwd, wc (-l -w -c -m), head/tail (-n N), sort (-r -n -u). No pipes, no redirection. The user must approve every run.",
+    "input_schema": {
+      "type": "object",
+      "properties": {"command": {"type": "string", "description": "For example: wc -l notes.txt"}},
+      "required": ["command"]
+    }
+  }
+]
