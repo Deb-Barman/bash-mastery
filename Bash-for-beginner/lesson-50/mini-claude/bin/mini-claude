@@ -1,1 +1,71 @@
+#!/usr/bin/env bash
+# mini-claude: a small coding assistant (an agent loop) written in Bash.
+#
+# set -e is NOT used on purpose: the loop checks statuses itself, because "a tool failed" is normal
+# information for the model, not a reason to crash. -u (unset variables) and pipefail stay on.
+set -uo pipefail
 
+case ${BASH_SOURCE[0]} in */*) here=${BASH_SOURCE[0]%/*} ;; *) here=. ;; esac
+MC_HOME=$(cd -- "$here/.." && pwd -P)
+MC_LIB=$MC_HOME/lib
+export MC_HOME MC_LIB
+
+usage() {
+    cat << 'EOF'
+Usage: mini-claude [options] "task"
+       echo "task" | mini-claude [options]
+
+A small agent: the model may list, read and search files in ONE workspace folder.
+Writing files and running commands need your approval.
+
+Options:
+  -r, --root DIR      workspace folder (default: the current folder)
+  -m, --max-steps N   most model calls in one run (default: 8)
+  -y, --yes           approve every write and command without asking (dangerous)
+      --dry-run       print the first API request and stop (nothing is sent)
+      --log FILE      append every API response to FILE (JSON lines)
+  -V, --version       print the version
+  -h, --help          this help
+
+Environment: ANTHROPIC_API_KEY (required), CLAUDE_MODEL, ANTHROPIC_BASE_URL, AI_MAX_TOKENS
+Exit status: 0 done | 2 usage | 3 answer cut off | 4 step limit | 5 refusal
+             10 no API key | 11 key rejected | 12 API unavailable | 13 request rejected
+EOF
+}
+
+die() { printf 'mini-claude: %s\n' "$*" >&2; exit 2; }
+
+MC_ROOT=$PWD MC_MAX_STEPS=8 MC_YES=0 MC_DRY_RUN=0 MC_LOG=""
+while (( $# )); do
+    case $1 in
+        -r | --root) (( $# >= 2 )) || die "$1 needs a folder"; MC_ROOT=$2; shift 2 ;;
+        -m | --max-steps) (( $# >= 2 )) || die "$1 needs a number"; MC_MAX_STEPS=$2; shift 2 ;;
+        -y | --yes) MC_YES=1; shift ;;
+        --dry-run) MC_DRY_RUN=1; shift ;;
+        --log) (( $# >= 2 )) || die "--log needs a file"; MC_LOG=$2; shift 2 ;;
+        -V | --version) printf 'mini-claude %s\n' "$(cat "$MC_HOME/VERSION" 2> /dev/null || echo dev)"; exit 0 ;;
+        -h | --help) usage; exit 0 ;;
+        --) shift; break ;;
+        -*) usage >&2; die "unknown option: $1" ;;
+        *) break ;;
+    esac
+done
+
+task=$*
+if [[ -z $task && ! -t 0 ]]; then task=$(cat); fi          # the task may come through a pipe
+[[ -n $task ]] || { usage >&2; exit 2; }
+[[ $MC_MAX_STEPS =~ ^[1-9][0-9]*$ ]] || die "--max-steps must be a positive whole number"
+[[ -d $MC_ROOT ]] || die "workspace folder not found: $MC_ROOT"
+MC_ROOT=$(cd -- "$MC_ROOT" && pwd -P)
+export MC_ROOT MC_YES MC_DRY_RUN MC_LOG MC_MAX_STEPS
+
+# shellcheck source=../lib/api.sh
+source "$MC_LIB/api.sh"
+# shellcheck source=../lib/tools.sh
+source "$MC_LIB/tools.sh"
+# shellcheck source=../lib/agent.sh
+source "$MC_LIB/agent.sh"
+
+command -v python3 > /dev/null 2>&1 || die "python3 is required"
+command -v curl > /dev/null 2>&1 || die "curl is required"
+agent_run "$task"
