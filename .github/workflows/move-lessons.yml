@@ -1,1 +1,64 @@
+name: Move lessons into Bash-for-beginner
 
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lesson-*/**'
+      - 'README.md'
+      - 'LESSON.md'
+      - '.github/workflows/move-lessons.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: move-lessons
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v7
+
+      - name: Move lessons and docs
+        run: |
+          set -euo pipefail
+          dest="Bash-for-beginner"
+          mkdir -p "$dest"
+
+          # LICENSE is not in this list, so it stays outside
+          for item in lesson-* README.md LESSON.md; do
+            [ -e "$item" ] || continue
+
+            if [ -e "$dest/$item" ]; then
+              echo "::error::$dest/$item already exists. Nothing was pushed."
+              exit 1
+            fi
+
+            git mv "$item" "$dest/$item"
+            echo "Moved $item -> $dest/$item"
+          done
+
+          # The docs sit next to the lessons, so paths need no folder prefix
+          # (this undoes the prefix if the earlier version already added it)
+          if [ -f "$dest/README.md" ]; then
+            sed -i 's#^cd Bash-for-beginner/lesson-10$#cd lesson-10#' "$dest/README.md"
+          fi
+          if [ -f "$dest/LESSON.md" ]; then
+            sed -i 's#`Bash-for-beginner/lesson-01/Lesson-1.md`#`lesson-01/Lesson-1.md`#' "$dest/LESSON.md"
+          fi
+          git add "$dest"
+
+      - name: Commit and push
+        run: |
+          if git diff --cached --quiet; then
+            echo "Nothing to move."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Move lessons and docs into Bash-for-beginner"
+          git push
